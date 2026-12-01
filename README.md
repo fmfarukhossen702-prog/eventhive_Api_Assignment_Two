@@ -60,14 +60,7 @@ TypeScript যাচাই করতে:
 npx tsc --noEmit
 ```
 
-Server চালুর সময় `src/config/db.ts` প্রয়োজনীয় table তৈরি করে। চাইলে একই database schema `schema.sql` থেকে একবারে চালানো যায়।
-
-`psql` ইনস্টল করা থাকলে schema হাতে চালানোর command:
-
-```powershell
-$env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST:5432/DATABASE"
-psql $env:DATABASE_URL -f schema.sql
-```
+Server চালুর সময় `src/config/db.ts` প্রয়োজনীয় table তৈরি করে।
 
 ## Authentication
 
