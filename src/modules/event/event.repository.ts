@@ -1,6 +1,6 @@
 import { pool } from "../../config/db";
 
-import type { CreatedEventRecord } from "./event.interface";
+import type { CreatedEventRecord, UpdateEventType } from "./event.interface";
 
 
 const createdEventRepository = async(payload : CreatedEventRecord) => {
@@ -82,8 +82,165 @@ const getSingleEventRepository = async(id : number)=>{
     return result.rows[0]
 }
 
+
+//TODO : UPDATE event 
+const updateEventRepository =async ( id : number, organizerId: number , updates : UpdateEventType)=>{
+
+    const eventCheck = await pool.query(
+      "SELECT organizer_id FROM events WHERE id = $1",
+      [id],
+    );
+    const existingEvent = eventCheck.rows[0];
+
+    if (!existingEvent) {
+      return { status: "not_found" as const };
+    }
+
+    if (Number(existingEvent.organizer_id) !== organizerId) {
+      return { status: "forbidden" as const };
+    }
+
+    if (updates.total_seats !== undefined) {
+      const soldResult = await pool.query(
+        `SELECT COALESCE(SUM(tickets_booked), 0)::int AS sold
+         FROM bookings
+         WHERE event_id = $1 AND status = 'confirmed'`,
+        [id],
+      );
+      const sold = Number(soldResult.rows[0].sold);
+
+      if (updates.total_seats < sold) {
+        return { status: "seats_exceeded" as const };
+      }
+    }
+
+    const fields: (keyof UpdateEventType)[] = [
+      "title",
+      "description",
+      "category",
+      "date",
+      "location",
+      "total_seats",
+      "price",
+    ];
+    const values: unknown[] = [];
+    const setClauses: string[] = [];
+    let totalSeatsPlaceholder: string | undefined;
+
+    for (const field of fields) {
+      const value = updates[field];
+      if (value === undefined) {
+        continue;
+      }
+
+      values.push(value);
+      const placeholder = `$${values.length}`;
+      setClauses.push(`${field} = ${placeholder}`);
+
+      if (field === "total_seats") {
+        totalSeatsPlaceholder = placeholder;
+      }
+    }
+
+    if (totalSeatsPlaceholder) {
+      setClauses.push(
+        `available_seats = ${totalSeatsPlaceholder} - COALESCE(
+          (
+            SELECT SUM(b.tickets_booked)
+            FROM bookings b
+            WHERE b.event_id = events.id
+              AND b.status = 'confirmed'
+          ),
+          0
+        )`,
+      );
+    }
+
+    setClauses.push("updated_at = NOW()");
+    values.push(id, organizerId);
+
+    const result = await pool.query(
+      `UPDATE events
+       SET ${setClauses.join(", ")}
+       WHERE id = $${values.length - 1}
+         AND organizer_id = $${values.length}
+       RETURNING *`,
+      values,
+    );
+
+    const event = result.rows[0];
+    if (!event) {
+      return { status: "not_found" as const };
+    }
+
+    return { status: "updated" as const, event };
+
+}
+
+
+//TODO : delete event
+const deleteEventRepository = async (id: number, organizerId: number) => {
+  const client = await pool.connect();
+  let transactionStarted = false;
+
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const eventResult = await client.query(
+      "SELECT organizer_id FROM events WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    const event = eventResult.rows[0];
+
+    if (!event) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+      return { status: "not_found" as const };
+    }
+
+    if (Number(event.organizer_id) !== organizerId) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+      return { status: "forbidden" as const };
+    }
+
+    const bookingResult = await client.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM bookings
+         WHERE event_id = $1 AND status = 'confirmed'
+       ) AS has_confirmed_bookings`,
+      [id],
+    );
+
+    if (bookingResult.rows[0]?.has_confirmed_bookings) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+      return { status: "has_confirmed_bookings" as const };
+    }
+
+    await client.query("DELETE FROM events WHERE id = $1", [id]);
+    await client.query("COMMIT");
+    transactionStarted = false;
+
+    return { status: "deleted" as const };
+  } catch (error) {
+    if (transactionStarted) {
+      await client.query("ROLLBACK");
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+
+
+
 export const eventRepository = {
   createdEventRepository,
   getAllEventsRepository,
   getSingleEventRepository,
+  updateEventRepository,
+  deleteEventRepository,
 };

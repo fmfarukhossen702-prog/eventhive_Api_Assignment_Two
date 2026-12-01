@@ -5,7 +5,7 @@ import { AppError } from "../utils/AppError";
 export const errorMiddleware = (error : Error, req : Request, res : Response, next : NextFunction) => {
 
     let statusCode = 500
-    let message = "Internal erver error"
+    let message = "Internal Server Error"
     let errors : AppError["errors"]
 
     if(error instanceof AppError){
@@ -17,6 +17,6 @@ export const errorMiddleware = (error : Error, req : Request, res : Response, ne
     res.status(statusCode).json({
         success : false,
         message,
-        error
+        ...(errors ? { errors } : {}),
     })
 }

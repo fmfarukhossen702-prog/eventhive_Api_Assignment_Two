@@ -5,8 +5,15 @@ import { AppError } from "../../utils/AppError";
 import jwt from "jsonwebtoken"
 import { config } from "../../config/env";
 const signupUser = async (payload: SignupUserService) => {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    throw new AppError(400, "Validation failure");
+  }
+
   const { name, email, password, role } = payload;
-  const hashPassword = await bcrypt.hash(password, 10);
 
   //*   validationError star
   const validationError: { field: string; message: string }[] = [];
@@ -39,6 +46,7 @@ const signupUser = async (payload: SignupUserService) => {
   }
   //*   validationError end
 
+  const hashPassword = await bcrypt.hash(password, 10);
 
   try {
     const result = await authRepository.signupUser({
@@ -62,6 +70,14 @@ const signupUser = async (payload: SignupUserService) => {
 };
 
 const loginUser = async (payload: { email: string; password: string }) => {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    throw new AppError(400, "Validation failure");
+  }
+
   const { email, password } = payload;
 
 
@@ -93,12 +109,13 @@ const loginUser = async (payload: { email: string; password: string }) => {
     const result = await authRepository.loginUser(email)
     const user = result.rows[0]
 
+    const invalidCredentialsMessage = "Invalid email or password";
     if(!user){
-        throw new AppError(401, "invalid email"); // TODO : EMAIL OR PASSS
+        throw new AppError(401, invalidCredentialsMessage);
     }
     const passwordMatches = await bcrypt.compare(password, user.password);
     if (!passwordMatches) {
-      throw new AppError(401, "invalid password"); // TODO : EMAIL OR PASSS
+      throw new AppError(401, invalidCredentialsMessage);
     }
 
     const token = jwt.sign({ id: user.id, role: user.role,  },

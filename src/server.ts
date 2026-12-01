@@ -4,10 +4,10 @@ import { config } from "./config/env";
 
 
 
-const main = ( )=>{
+const main = async ( )=>{
 
 
-    init()
+   await init()
 
     app.listen(config.port, () => {
       console.log(`Example app listening on port ${config.port}`);

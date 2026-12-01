@@ -1,6 +1,6 @@
 
 import { AppError } from "../../utils/AppError";
-import type { CreatedEventRecord } from "./event.interface";
+import type { CreatedEventRecord, UpdateEventType } from "./event.interface";
 import { eventRepository } from "./event.repository";
 
 
@@ -40,7 +40,7 @@ const createEventService =async( payload : unknown, organizerId : number )=> {
     if(!date || Number.isNaN(Date.parse(date))){
         errors.push({field : "date", message : "A valid date is required"})
     }
-    if(typeof price !== "number" || !Number.isFinite(price) || price <=0){
+    if(typeof price !== "number" || !Number.isFinite(price) || price < 0){
         errors.push({field : "price" , message : "Price must be zero or greater"})
     }
     if(errors.length > 0){throw new AppError(400, "Validation failure", errors)}
@@ -69,41 +69,131 @@ return eventRepository.getAllEventsRepository(eventSearch);
 }
 
 //TODO : get single event 
-const gerSingleEventService = (id : string)=>{
+const getSingleEventService = async (id : string)=>{
     const eventId = Number(id)
     if(!Number.isInteger(eventId) || eventId <= 0){
         throw new AppError(400, "Invalid event id")
     }
 
-    const event =  eventRepository.getSingleEventRepository(eventId)
+    const event = await eventRepository.getSingleEventRepository(eventId)
     if(!event){throw new AppError(404, "Event not found")}
     return event
 }
 
 
 //TODO : updated event
-// const updatedEventService = async (id : string, organizerId : number, payload : unknown) =>{
-//     const eventId = Number(id)
-//     if(!Number.isInteger(eventId) || eventId <= 0){
-//         throw new AppError(400, "Invalid event id")
-//     }
-//     if(typeof payload !== "object" || payload === null || Array.isArray(payload)){
-//         throw new AppError(400, "Validation failure")
-//     }
+const updatedEventService = async (id : string, organizerId : number, payload : unknown) =>{
+    const eventId = Number(id)
+    if(!Number.isInteger(eventId) || eventId <= 0){
+        throw new AppError(400, "Invalid event id")
+    }
+    if(typeof payload !== "object" || payload === null || Array.isArray(payload)){
+        throw new AppError(400, "Validation failure")
+    }
     
-//     const body = payload as Record<string, unknown>
-//     const allowedFields =  ["title", "description", "category", "date", "location", "total_seats", "price"]
+    const body = payload as Record<string, unknown>
+    const allowedFields =  ["title", "description", "category", "date", "location", "total_seats", "price"]
 
-//     const errors : {filed : string, message : string}[ ]=[]
-//     const keys = Object.keys(body)
-//     if(keys.length === 0){throw new AppError(400, "At least one field is required")}
 
-// }
+    const errors : {field : string, message : string}[ ]=[]
+
+    const keys = Object.keys(body)
+    if(keys.length === 0){throw new AppError(400, "At least one field is required")}
+    for(const key of keys){
+        if(!allowedFields.includes(key)){errors.push({field : key, message : "Field cannot be updated"})}
+    }
+
+    if (errors.length > 0) {
+      throw new AppError(400, "Validation failure", errors);
+    }
+
+const updates : UpdateEventType = {}
+//string validation
+for(const field of ["title", "description", "category", "location"] as const){
+    if(body[field] !== undefined){
+        if(typeof body[field] !== "string" || !body[field].trim()){
+            throw new AppError(400, `${field} cannot be empty`)
+        }  
+        updates[field] = body[field].trim()
+    }
+}
+// date validation 
+  if ( body.date !== undefined) {
+    if ( typeof body.date !== "string" ||
+      Number.isNaN(Date.parse(body.date))
+    ){ throw new AppError(400, "Invalid date")}
+    updates.date = body.date;
+  }
+
+  //  Total seats validation
+  if ( body.total_seats !== undefined ) {
+    if ( typeof body.total_seats !== "number" ||
+      !Number.isInteger(body.total_seats) ||
+      body.total_seats <= 0
+    ) {
+      throw new AppError(400, "Invalid total seats");
+    }
+
+    updates.total_seats = body.total_seats;
+  }
+
+  //Price validation
+  if (body.price !== undefined) {
+    if ( typeof body.price !== "number" || !Number.isFinite(body.price) ||  body.price < 0) {
+      throw new AppError(400, "Invalid price");
+    }
+
+    updates.price = body.price;
+  }
+  //  Repository call
+  const result = await eventRepository.updateEventRepository(
+    eventId,
+    organizerId,
+    updates
+  );
+
+  if ( result.status === "not_found" ) {
+    throw new AppError(404, "Event not found");
+  }
+  if( result.status === "forbidden"){
+    throw new AppError( 403, "You do not own this event");
+  }
+  if ( result.status === "seats_exceeded") {
+    throw new AppError( 400, "Total seats cannot be less than tickets sold");
+  }
+
+  return result.event;
+};
+
+//TODO : DELETE EVENT 
+const deleteEventService = async(id : string, organizerId : number)=> {
+
+    const eventId = Number(id)
+    if(!Number.isInteger(eventId) || eventId<=0){ throw new AppError(400, "Invalid event id")}
+    const result = await eventRepository.deleteEventRepository(eventId,organizerId)
+    
+    if(result.status === "not_found"){
+        throw new AppError(404, "Event not found")
+    }
+    if(result.status === "forbidden"){
+        throw new AppError(403, "you do not own this event")
+    }
+    if( result.status === "has_confirmed_bookings"){
+        throw new AppError(400, "Event has confirmed bookings")
+    }
+   
+   
+    return result
+
+}
+
+
 
 
 export const eventService = {
   createEventService,
   getAllEventsService,
-  gerSingleEventService,
-//   updatedEventService,
+  getSingleEventService,
+  updatedEventService,
+  deleteEventService,
 };

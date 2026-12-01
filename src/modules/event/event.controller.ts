@@ -53,7 +53,7 @@ const getSingleEvent = async (
 ) => { 
     const {id} = req.params
     try {
-        const result = await eventService.gerSingleEventService(id as string)
+        const result = await eventService.getSingleEventService(id as string)
        res.status(200).json({
         success : true,
         message : "Event retrieved successfully",
@@ -67,20 +67,50 @@ const getSingleEvent = async (
 
 
 // TODO : updated event
-// const updatedEvent = async(req : Request, res : Response, next : NextFunction) => {
-//     // const {id} = req.params   
-//     console.log(req.user)
-//     try {
-//         if(!req.user){
-//             throw new AppError(401, "Missing or invalid token")
-//         }
-//         const event = await eventService.updatedEventService(req.params.id as string, req.user.id, req.body)
-//         // const updatedResult = eventService.updatedEventService(id as string)
+const updatedEvent = async(req : Request, res : Response, next : NextFunction) => {
+
+    try {
+        if(!req.user){
+            throw new AppError(401, "Missing or invalid token")
+        }
+        const event = await eventService.updatedEventService(req.params.id as string, req.user.id, req.body)
+        res.status(200).json({
+            success : true,
+            message : "Event updated successfully",
+            data : event
+        })
      
-//     } catch (error) {
-//         next(error)
-//     }
-// }
+    } catch (error) {
+        next(error)
+    }
+}
+
+//TODO : DELETE
+const deleteEvent = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+
+    
+
+    try {
+          if(!req.user){
+        throw new AppError(401, "user not founded")
+    }
+ await eventService.deleteEventService(req.params.id as string, req.user.id)
+
+    res.status(200).json({
+        success : true,
+        message : "Event deleted successfully",
+        data : null
+    })
+    } catch (error) {
+        next(error)
+    }
+  
+
+};
 
 
 
@@ -89,5 +119,6 @@ export const eventController = {
   createEvent,
   getAllEvents,
   getSingleEvent,
-//   updatedEvent,
+  updatedEvent,
+  deleteEvent,
 };
