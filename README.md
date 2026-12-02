@@ -5,7 +5,7 @@ EventHive হলো event তৈরি, খোঁজা এবং ticket booking
 ## প্রজেক্টের লিংক
 
 - **GitHub:** https://github.com/fmfarukhossen702-prog/eventhive_Api_Assignment_Two
-- **Live API:** [Deploy URL বসান](https://eventhive-api-eight.vercel.app/)
+- **Live API:** [VERCEL URL LINK](https://eventhive-api-eight.vercel.app/)
 - - **JWT Authentication Flow:** [ভিডিও দেখুন](https://drive.google.com/file/d/1CiPNTB1B4Al0HDKQ_bzYhgvcvG1IstkH/view?usp=drive_link)
 - **Role-Based Authorization:** [ভিডিও দেখুন](https://drive.google.com/file/d/1Fr9d4tbnFb8NduRbY6NwWmnS0WoonE5Y/view?usp=drive_link)
 
