@@ -6,3 +6,4 @@ dist/
 logger.txt
 coverage/
 *.log
+.vercel
