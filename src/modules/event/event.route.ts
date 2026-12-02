@@ -12,8 +12,8 @@ router.post(
   authMiddleware("organizer"),
   eventController.createEvent,
 );
-router.get("/",authMiddleware("attendee","organizer"),eventController.getAllEvents ); //*  all event get
-router.get("/:id", authMiddleware("attendee", "organizer"), eventController.getSingleEvent) //* sinlge event get
+router.get("/",eventController.getAllEvents ); //*  all event get
+router.get("/:id", eventController.getSingleEvent) //* sinlge event get
 router.patch("/:id",authMiddleware("organizer"), eventController.updatedEvent)
 router.delete("/:id", authMiddleware("organizer"),eventController.deleteEvent );
 

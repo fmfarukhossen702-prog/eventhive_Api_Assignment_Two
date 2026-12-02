@@ -84,32 +84,51 @@ const getSingleEventRepository = async(id : number)=>{
 
 
 //TODO : UPDATE event 
-const updateEventRepository =async ( id : number, organizerId: number , updates : UpdateEventType)=>{
+const updateEventRepository = async (
+  id: number,
+  organizerId: number,
+  updates: UpdateEventType,
+) => {
+  const client = await pool.connect();
+  let transactionStarted = false;
 
-    const eventCheck = await pool.query(
-      "SELECT organizer_id FROM events WHERE id = $1",
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const eventCheck = await client.query(
+      "SELECT organizer_id FROM events WHERE id = $1 FOR UPDATE",
       [id],
     );
     const existingEvent = eventCheck.rows[0];
 
     if (!existingEvent) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
       return { status: "not_found" as const };
     }
 
     if (Number(existingEvent.organizer_id) !== organizerId) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
       return { status: "forbidden" as const };
     }
 
+    let sold = 0;
+
     if (updates.total_seats !== undefined) {
-      const soldResult = await pool.query(
+      const soldResult = await client.query(
         `SELECT COALESCE(SUM(tickets_booked), 0)::int AS sold
          FROM bookings
          WHERE event_id = $1 AND status = 'confirmed'`,
         [id],
       );
-      const sold = Number(soldResult.rows[0].sold);
+
+      sold = Number(soldResult.rows[0]?.sold ?? 0);
 
       if (updates.total_seats < sold) {
+        await client.query("ROLLBACK");
+        transactionStarted = false;
         return { status: "seats_exceeded" as const };
       }
     }
@@ -123,43 +142,30 @@ const updateEventRepository =async ( id : number, organizerId: number , updates 
       "total_seats",
       "price",
     ];
+
     const values: unknown[] = [];
     const setClauses: string[] = [];
-    let totalSeatsPlaceholder: string | undefined;
 
     for (const field of fields) {
       const value = updates[field];
+
       if (value === undefined) {
         continue;
       }
 
       values.push(value);
-      const placeholder = `$${values.length}`;
-      setClauses.push(`${field} = ${placeholder}`);
+      setClauses.push(`${field} = $${values.length}`);
 
       if (field === "total_seats") {
-        totalSeatsPlaceholder = placeholder;
+        values.push(updates.total_seats! - sold);
+        setClauses.push(`available_seats = $${values.length}`);
       }
-    }
-
-    if (totalSeatsPlaceholder) {
-      setClauses.push(
-        `available_seats = ${totalSeatsPlaceholder} - COALESCE(
-          (
-            SELECT SUM(b.tickets_booked)
-            FROM bookings b
-            WHERE b.event_id = events.id
-              AND b.status = 'confirmed'
-          ),
-          0
-        )`,
-      );
     }
 
     setClauses.push("updated_at = NOW()");
     values.push(id, organizerId);
 
-    const result = await pool.query(
+    const result = await client.query(
       `UPDATE events
        SET ${setClauses.join(", ")}
        WHERE id = $${values.length - 1}
@@ -169,13 +175,26 @@ const updateEventRepository =async ( id : number, organizerId: number , updates 
     );
 
     const event = result.rows[0];
+
     if (!event) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
       return { status: "not_found" as const };
     }
 
-    return { status: "updated" as const, event };
+    await client.query("COMMIT");
+    transactionStarted = false;
 
-}
+    return { status: "updated" as const, event };
+  } catch (error) {
+    if (transactionStarted) {
+      await client.query("ROLLBACK");
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+};
 
 
 //TODO : delete event
